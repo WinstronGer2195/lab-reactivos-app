@@ -1,0 +1,184 @@
+# Migraciones de Supabase — única vía autorizada para tocar el esquema de producción.
+# Adaptado de Inspecciones Eléctricas / ACCURION (regla global §8 de Fabia).
+# Nunca `supabase db push` desde la máquina: está en deny en .claude/settings.json.
+#
+# Secret requerido, como secret del ENVIRONMENT `produccion` (así solo lo ve el job
+# `aplicar`): Settings → Environments → produccion → Environment secrets.
+#   SUPABASE_DB_URL   Cadena completa del SESSION POOLER (puerto 5432), con la
+#                     contraseña ya puesta y percent-encodeada:
+#                       postgresql://postgres.<ref>:<pass>@aws-<n>-<region>.pooler.supabase.com:5432/postgres
+#
+# Por qué --db-url y no `supabase link`: link llama a la Management API, que
+# devuelve las claves del proyecto (service_role incluida). Con --db-url la
+# escritura va por Postgres directo y no hace falta PAT ni project ref.
+# Por qué el session pooler: la conexión directa es IPv6-only (los runners no
+# tienen IPv6) y el transaction pooler (6543) no sirve para DDL.
+# NUNCA cargar acá la service_role key.
+#
+# Consumo: corre en GitHub Actions. No gasta créditos de Netlify.
+
+name: Migraciones Supabase
+
+on:
+  pull_request:
+    paths:
+      - "supabase/migrations/**"
+      - "supabase/tests/**"
+      - "supabase/seed.sql"
+      - "supabase/config.jsonc"
+      - ".github/workflows/migraciones.yml"
+  push:
+    branches: [main, dev]
+    paths:
+      - "supabase/migrations/**"
+      - "supabase/tests/**"
+      - "supabase/seed.sql"
+      - "supabase/config.jsonc"
+      - ".github/workflows/migraciones.yml"
+  # main = producción. Llegar a main sigue requiriendo el OK de Fabia (PR con merge commit).
+  workflow_dispatch:
+    inputs:
+      motivo:
+        description: "Por qué se aplica a mano (queda en el log de Actions)"
+        required: true
+        type: string
+
+# Dos aplicaciones simultáneas se pisan: se encolan, no se cancelan.
+concurrency:
+  group: migraciones-supabase
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1. VERIFICAR — no toca producción. Levanta un Supabase limpio y aplica
+  #    todas las migraciones + seed desde cero.
+  # ---------------------------------------------------------------------------
+  verificar:
+    name: Verificar migraciones desde cero
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      # Versión FIJA, la misma que la local (3.4.0). Para subirla: cambiar las
+      # DOS líneas `version:` de este archivo y dejar que `verificar` la pruebe en dev.
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 3.4.0
+
+      - name: Levantar el stack (aplica migraciones + seed)
+        id: arranque
+        run: supabase start
+
+      - name: Chequeo de esquema
+        run: supabase db lint --level warning
+
+      # Si alguien tocó el esquema a mano sin bajarlo a una migración, falla acá.
+      # La CLI 3.4 responde JSON aunque no haya diferencias ({"diff":"",...}): se
+      # mira el campo `diff`, no si hubo salida (probado en local el 29/11).
+      - name: Verificar que no haya drift sin migrar
+        run: |
+          SALIDA="$(supabase db diff --local -o json)"
+          DIFF="$(printf '%s' "$SALIDA" | jq -r '.diff // empty')"
+          if [ -n "$DIFF" ]; then
+            echo "::error::Hay diferencias de esquema sin bajar a una migración:"
+            echo "$DIFF"
+            exit 1
+          fi
+          echo "Sin drift: el esquema local coincide con las migraciones."
+
+      - name: Tests pgTAP (cuando existan)
+        run: |
+          if ls supabase/tests/*.sql supabase/tests/**/*.sql >/dev/null 2>&1; then
+            supabase test db
+          else
+            echo "Todavía no hay tests pgTAP (llegan con los arreglos de RLS, MEJORAS §2)."
+          fi
+
+      - name: Bajar el stack
+        if: always() && steps.arranque.outcome == 'success'
+        continue-on-error: true
+        run: supabase stop
+
+  # ---------------------------------------------------------------------------
+  # 2. APLICAR — la única vía que escribe en producción.
+  #    Solo en main (o a mano desde main) y solo si verificar pasó.
+  # ---------------------------------------------------------------------------
+  aplicar:
+    name: Aplicar a producción
+    needs: verificar
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # OJO: en plan Free el environment NO puede pedir aprobación (los "Required
+    # reviewers" son de pago en repos privados). Lo que sí hace es restringir la
+    # rama a main y guardar el secret. Cuando este job arranca, ESCRIBE: el único
+    # control humano es cancelar el run durante el "Simulacro (dry run)".
+    environment: produccion
+
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 3.4.0
+
+      - name: Verificar que esté el secret
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "::error::Falta el secret SUPABASE_DB_URL en el environment produccion."
+            exit 1
+          fi
+          echo "SUPABASE_DB_URL está cargado."
+
+      # No imprime la variable: solo mira su forma.
+      - name: Verificar que sea el session pooler
+        run: |
+          case "$SUPABASE_DB_URL" in
+            *:6543*) echo "::error::Es el TRANSACTION pooler (6543): no sirve para migraciones. Usá el Session pooler (5432)."; exit 1 ;;
+            *db.*.supabase.co*) echo "::error::Es la conexión DIRECTA (IPv6-only): los runners no llegan. Usá el Session pooler."; exit 1 ;;
+            *pooler.supabase.com:5432*) echo "Cadena del session pooler, correcta." ;;
+            *) echo "::warning::La cadena no tiene la forma esperada (pooler.supabase.com:5432)." ;;
+          esac
+
+      - name: Motivo (solo en ejecución manual)
+        if: github.event_name == 'workflow_dispatch'
+        run: echo "Aplicación manual. Motivo:${{ inputs.motivo }}"
+
+      # PL125 nació sin migraciones: producción ya tiene las tablas de 0001 pero no
+      # el registro de que 0001 se aplicó. Sin este paso, db push intentaría crear
+      # todo de nuevo. Se marca 0001 como aplicada UNA sola vez, y solo si las
+      # cuatro tablas ya existen. En cualquier otro estado raro, se frena.
+      - name: Línea base (registrar 0001 como ya aplicada, una sola vez)
+        run: |
+          registrada=$(psql "$SUPABASE_DB_URL" -tAc "select count(*) from supabase_migrations.schema_migrations where version = '0001'" 2>/dev/null || echo 0)
+          if [ "$registrada" = "1" ]; then
+            echo "0001 ya está registrada en producción. Nada que hacer."
+            exit 0
+          fi
+          tablas=$(psql "$SUPABASE_DB_URL" -tAc "select count(*) from pg_tables where schemaname = 'public' and tablename in ('config','reagents','transactions','image_cache')")
+          if [ "$tablas" != "4" ]; then
+            echo "::error::0001 no está registrada y producción no tiene las 4 tablas de la línea base (encontradas: $tablas). Estado inesperado: revisar a mano antes de seguir."
+            exit 1
+          fi
+          echo "Producción tiene las 4 tablas y 0001 sin registrar: se marca como aplicada (no ejecuta su SQL)."
+          supabase migration repair 0001 --status applied --db-url "$SUPABASE_DB_URL" --yes
+
+      - name: Migraciones pendientes
+        run: supabase migration list --db-url "$SUPABASE_DB_URL"
+
+      - name: Simulacro (dry run)
+        run: supabase db push --dry-run --db-url "$SUPABASE_DB_URL"
+
+      - name: Aplicar
+        run: supabase db push --yes --db-url "$SUPABASE_DB_URL"
+
+      - name: Estado final
+        run: supabase migration list --db-url "$SUPABASE_DB_URL"

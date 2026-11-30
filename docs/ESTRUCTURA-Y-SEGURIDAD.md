@@ -76,7 +76,7 @@ rama dev ──push──► CI (typecheck · build · gitleaks · migraciones +
          └────► Netlify despliega
 ```
 
-- **Base local en Docker:** `npx supabase start` en puertos propios, para no chocar con Electricidad (553xx) ni con ACCURION (543xx). Propuesta: **563xx** (E-02).
+- **Base local en Docker (hecho el 29/11, D9):** `npx supabase start` en puertos **563xx** y `npm run dev:local` en `http://localhost:3100`. Studio local: `http://127.0.0.1:56323`. Configuración en `supabase/config.jsonc`.
 - **Migraciones versionadas** en `supabase/migrations/`:
   - `0001` es la línea base, tomada de producción con `db dump --schema public` (solo esquema);
   - después, una migración por cambio.

@@ -30,12 +30,18 @@ Una decisión nueva se registra en DECISIONES §0 **en el momento**. Los demás 
 - **No hay Supabase Auth:** todo entra con la clave anon. La tabla `config` guarda la clave del gerente y las claves de IA (S-01 a S-03 de `docs/seguridad/REVISION-2026-11-29.md`).
 - **Seeds:** `config` **nunca** entra en un seed ni en un dump de datos (`-x public.config`).
 - **Sin `supabase link`:** para leer de producción se usa `--db-url` con el session pooler. Fabia carga la cadena en su terminal.
-- **Puertos de Supabase local:** 563xx (E-02), para convivir con ACCURION (543xx) y Electricidad (553xx).
+- **Puertos de Supabase local:** 563xx (D9), para convivir con ACCURION (543xx) y Electricidad (553xx).
+- **Para probar se usa `npm run dev:local`**, nunca `npm run dev`: este último escribe en la base real y en el Excel real.
+- **Configuración local en `supabase/config.jsonc`** (la CLI 3.4 ya no usa `config.toml`).
 
 ## Comandos
 
 ```
-npm run dev      # Vite en http://localhost:3000 (vite.config.ts)
+npx supabase start   # base local en Docker (563xx); Studio en http://127.0.0.1:56323
+npm run dev:local    # app contra la base LOCAL en http://localhost:3100 (.env.docker.local)
+npm run dev          # app contra PRODUCCIÓN en http://localhost:3000 (.env.local): cuidado, escribe datos reales
+npx supabase migration up --local   # aplicar migraciones nuevas sin borrar la base local
+python -I scripts/generar-seed.py <datos.sql>   # regenerar el seed desde un respaldo
 npm run lint     # tsc --noEmit
 npm run build    # nunca con dev corriendo
 ```

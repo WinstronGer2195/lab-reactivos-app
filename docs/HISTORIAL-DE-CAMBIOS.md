@@ -5,6 +5,12 @@ Lo más reciente arriba. Una línea por cambio, citando la decisión (`Dnn`) o e
 ---
 
 ## 2026-11-29
+- **CI de GitHub** (MEJORAS 1.5): `.github/workflows/ci.yml`, `migraciones.yml` (con paso de línea base para 0001), `dependabot.yml`, plantilla de PR y `scripts/barrer-secretos.sh`.
+- **Base local en Docker** (D9, MEJORAS §1.1–1.4):
+  - `supabase/config.jsonc` con puertos 563xx;
+  - migración `0001_esquema_inicial.sql`, copia fiel de producción;
+  - `supabase/seed.sql`, con datos reales de reactivos y movimientos y la config inventada, generado con `scripts/generar-seed.py`;
+  - script `npm run dev:local`, que levanta la app en el puerto 3100 contra la base local.
 - **Revisión de seguridad**: `docs/seguridad/REVISION-2026-11-29.md` (3 críticas, 2 altas, 4 medias, 2 bajas, 2 info).
 - **Respaldo de producción** (MEJORAS §0): `scripts/respaldo-produccion.ps1` y `scripts/comparar-base-vs-excel.py`; contraseña de la base reseteada; el Excel tiene 8 movimientos faltantes y 5 duplicados frente a la base; S-03 confirmada.
 - **Permisos de Claude Code** (D6, S-10): se quitaron de `.claude/settings.local.json` `git push`, `git merge`, `curl` y `python3`, más los `curl` a producción; se agregó `.claude/settings.json` con deny/ask y el hook `confirmar-borrado.js`; `.claude/_backup/` va a `.gitignore`.

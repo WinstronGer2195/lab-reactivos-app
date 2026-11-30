@@ -26,14 +26,28 @@ Backlog ordenado según **D3**. Cada punto cita su origen (`S-nn` = `seguridad/R
 
 ## §1 Próxima sesión — base local en Docker y migraciones versionadas (prioridad 1)
 
-- [ ] **1.1** `npx supabase init` → `supabase/config.toml` con `project_id = "pl125"` y puertos 563xx (E-02). Signups apagados.
-- [ ] **1.2 Línea base del esquema** desde producción, **solo esquema y solo `public`**, por `--db-url` (session pooler, puerto 5432; no se usa `supabase link`):
-  `npx supabase db dump --db-url "$PL125_DB_URL" --schema public -f supabase/migrations/0001_esquema_inicial.sql`.
-  La cadena la carga Fabia en su terminal; no va a disco ni al repo.
-- [ ] **1.3 Seed local** con datos de prueba **inventados**, o un dump `--data-only --schema public -x public.config`. `config` **no** entra, porque tiene la clave del gerente y las claves de IA. Barrer secretos antes de commitear (regla global §7).
-- [ ] **1.4** `npx supabase start` + `.env.development.local` apuntando al local; probar la app entera contra Docker.
-- [ ] **1.5** CI: copiar y adaptar de Electricidad `ci.yml` (typecheck, build, gitleaks), `migraciones.yml` (verificar y aplicar con `--db-url`, secret `SUPABASE_DB_URL`), `dependabot.yml` y la plantilla de PR (S-09).
-- [ ] **1.6** Marcar `0001` como ya aplicada en producción (`migration repair`), **desde CI o con Fabia**, nunca desde la máquina (regla global §8).
+- [x] **1.1** (29/11) `npx supabase init` (CLI 3.4). Genera `supabase/config.jsonc`, no `config.toml`. Queda con `project_id: "pl125"`, puertos 563xx (D9), signups apagados y analytics apagado.
+- [x] **1.2** (29/11) `supabase/migrations/0001_esquema_inicial.sql`: el `esquema.sql` del respaldo 2026-11-29_2307, con un encabezado. Es copia **fiel** de producción, problemas de seguridad incluidos.
+- [x] **1.3** (29/11) `supabase/seed.sql`, generado con `scripts/generar-seed.py`:
+  - reagents y transactions reales;
+  - **config inventada**: sin claves de IA, **sin `cloud_url`** (así no se escribe en el Excel real) y con la clave de gerente `local1234`;
+  - sin image_cache.
+
+  Barrido de secretos en 0 y control positivo con 437 filas.
+- [x] **1.4** (29/11) `npx supabase start` aplicó 0001 y el seed: 129 reactivos y 305 movimientos, igual que producción. `npm run dev:local` levanta la app en `http://localhost:3100` contra la base local (`.env.docker.local`, ignorado por Git). Verificado: la app usa `127.0.0.1:56321` y la API devuelve 305 movimientos.
+- [ ] **1.4b** Fabia recorre la app en `localhost:3100`: entrar como gerente con `local1234`, hacer un ingreso y una salida, y confirmar que aparecen en Studio (`http://127.0.0.1:56323`).
+- [x] **1.4b** (29/11) Fabia hizo una carga en `localhost:3100` y apareció en el Historial.
+- [x] **1.5** (29/11) CI armado en `.github/`, adaptado de Electricidad:
+  - `ci.yml`: barrido de secretos, `npm audit` (informativo hasta 2.2), tipos y build;
+  - `migraciones.yml`:
+    - `verificar`: Supabase limpio, lint y drift (leyendo el JSON de la CLI 3.4);
+    - `aplicar`: solo `main`, `--db-url`, environment `produccion`;
+  - `dependabot.yml` y la plantilla de PR.
+
+  En local pasan los tipos, el lint, el drift y el barrido. Falta la primera corrida en GitHub.
+- [ ] **1.5b** Fabia crea en GitHub el environment **`produccion`** (solo rama `main`) y su secret **`SUPABASE_DB_URL`** (session pooler con la contraseña nueva, percent-encodeada).
+- [ ] **1.6** Registrar `0001` como aplicada en producción. Lo hace **solo** el paso «Línea base» de `aplicar`, en el primer merge a `main` que traiga `supabase/`. Ese paso solo marca la migración, no ejecuta su SQL, y se frena si producción no tiene las 4 tablas.
+- [ ] **1.6b** Netlify: confirmar que los **branch deploys y deploy previews están apagados**, para que un push a `dev` o un PR no gaste créditos.
 - [ ] **1.7** Recién después: el **latido** como migración (D4).
 
 ## §2 Seguridad (prioridad 2, revisión del 29/11)
