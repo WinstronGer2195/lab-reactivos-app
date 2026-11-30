@@ -33,15 +33,21 @@ App web para llevar el stock y los movimientos de reactivos del laboratorio de C
 - **Producción:**
   - app publicada en Netlify desde `main` (URL a confirmar, MEJORAS 4.4);
   - base Supabase `diohrpjhwnbwjomntpjk` (Free).
-- **Repo:** `WinstronGer2195/lab-reactivos-app`. `dev` está igual a `main` en `ab26777` (21/07), más los cambios de documentación del 29/11, todavía sin commitear.
-- **Seguridad:** la revisión del 29/11 encontró que la app **no tiene Auth** y la base está abierta a la clave pública, con la clave del gerente y las claves de IA en la tabla `config`. Detalle: `seguridad/REVISION-2026-11-29.md`.
-- **Sin base local, sin migraciones versionadas y sin CI.**
+- **Repo:** `WinstronGer2195/lab-reactivos-app`. `main` sigue en `ab26777` (21/07), que es lo publicado. `dev` lleva adelante todo lo del 29/11 (documentación, base local, migración 0001, CI), subido a GitHub. Todavía no hay PR a `main`.
+- **Seguridad:** la revisión del 29/11 encontró que la app **no tiene Auth** y que la base está abierta a la clave pública (S-03, confirmada en producción). La tabla `config` guarda la clave del gerente y la de Gemini. Detalle: `seguridad/REVISION-2026-11-29.md`.
+- **Respaldo:** el 29/11 se respaldaron la base y el Excel en `../_respaldos/PL125/`, fuera del repo. El próximo respaldo, solo a pedido (D8).
+- **Base local:** `npx supabase start` en los puertos 563xx y `npm run dev:local` en `localhost:3100` (D9). Probado por Fabia.
+- **Migraciones y CI:** `0001_esquema_inicial.sql` es la línea base. La primera corrida en GitHub (29/11) pasó **CI** y **Migraciones/verificar**; `aplicar` no corrió porque era `dev`.
 
 ## 3. Próximos pasos (D3)
 
-1. **Base local en Docker y migraciones versionadas**: MEJORAS §1.
-2. **Seguridad**: MEJORAS §2. Rotar las claves de IA no espera a nada (lo hace Fabia).
-3. **Estética y PL-125**: título «PL125 Control de Reactivos V01» y formato nuevo de la PL-125 en papel. MEJORAS §3, E-01.
-4. Latido de Supabase: después de §1 (D4).
+**▶ Próxima sesión, empezar por acá: SEGURIDAD (MEJORAS §2)**
+1. **Fabia:** rotar la clave de **Gemini** en Google AI Studio (S-01).
+2. **Claude:** `npm audit fix` (sin `--force`), probar con `npm run dev:local` y el CI (MEJORAS 2.2).
+3. **Claude:** migración **0002**, que le quita a `anon` el `DELETE` en todas las tablas y la escritura en `config`, y activa RLS en `image_cache` (MEJORAS 2.4, S-03/S-04). Se prueba en la base local, con tests pgTAP, y pasa por el CI.
+4. **Fabia, antes del primer PR a `main`:** crear en GitHub el environment `produccion` (solo `main`) con el secret `SUPABASE_DB_URL` (MEJORAS 1.5b). Claude la guía paso a paso.
+5. **PR `dev` → `main`**: un solo deploy de Netlify, con todo lo anterior junto.
+
+Después: el resto de §2 (IA por Edge Function, Supabase Auth); **estética y PL-125** (§3: título «PL125 Control de Reactivos V01» y formato nuevo de la PL-125 en papel, E-01); **latido** (D4).
 
 Dudas abiertas: **E-01** a **E-04** en DECISIONES §1.

@@ -2,6 +2,10 @@
 
 Backlog ordenado según **D3**. Cada punto cita su origen (`S-nn` = `seguridad/REVISION-2026-11-29.md`). Al terminar un punto: se marca `[x]` con la fecha, se anota una línea en el HISTORIAL y, si hubo decisión, en DECISIONES.
 
+> **▶ PRIMER PENDIENTE DE LA PRÓXIMA SESIÓN: §2 Seguridad**, en este orden:
+> rotar Gemini (Fabia) → 2.2 `npm audit fix` → 2.4 migración 0002 (sin `DELETE` para `anon`, `config` sin escritura pública, RLS en `image_cache`) → 1.5b environment `produccion` y secret → PR `dev` → `main`.
+> El detalle está en `LEEME.md` §3. §0 y §1 ya están hechos (29/11).
+
 > **Lo único que no espera:** rotar las claves de Gemini y Anthropic (S-01). Lo hace Fabia en las consolas de Google AI Studio y de Anthropic, en cualquier momento. Mientras sigan guardadas en `config`, la clave nueva vuelve a quedar expuesta, así que conviene rotarlas **otra vez** cuando se termine §2.3.
 
 ---

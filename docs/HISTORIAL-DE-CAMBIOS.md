@@ -5,6 +5,7 @@ Lo más reciente arriba. Una línea por cambio, citando la decisión (`Dnn`) o e
 ---
 
 ## 2026-11-29
+- **Cierre de sesión**: primera corrida del CI en GitHub, verde (CI y Migraciones/verificar). Próxima sesión: seguridad (LEEME §3, MEJORAS §2).
 - **CI de GitHub** (MEJORAS 1.5): `.github/workflows/ci.yml`, `migraciones.yml` (con paso de línea base para 0001), `dependabot.yml`, plantilla de PR y `scripts/barrer-secretos.sh`.
 - **Base local en Docker** (D9, MEJORAS §1.1–1.4):
   - `supabase/config.jsonc` con puertos 563xx;
