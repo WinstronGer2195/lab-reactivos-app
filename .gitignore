@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Copias de resguardo locales de Claude Code (no van al repo)
+.claude/_backup/
