@@ -33,21 +33,20 @@ App web para llevar el stock y los movimientos de reactivos del laboratorio de C
 - **Producción:**
   - app publicada en Netlify desde `main`: `https://pl125-control-reactivos.netlify.app`;
   - base Supabase `diohrpjhwnbwjomntpjk` (Free).
-- **Repo:** `WinstronGer2195/lab-reactivos-app`. `main` sigue en `ab26777` (21/07), que es lo publicado. `dev` lleva adelante todo lo del 29/11 (documentación, base local, migración 0001, CI), subido a GitHub. Todavía no hay PR a `main`.
-- **Seguridad:** la revisión del 29/11 encontró que la app **no tiene Auth** y que la base está abierta a la clave pública (S-03, confirmada en producción). La tabla `config` guarda la clave del gerente y la de Gemini. Detalle: `seguridad/REVISION-2026-11-29.md`.
+- **Repo:** `WinstronGer2195/lab-reactivos-app`. `main` = producción, al día con `dev` desde el PR #1 (merge `4c51e9f`, 12/12). Para `gh` hace falta la cuenta WinstronGer2195 (la activa por defecto es IECUPY): usar `GH_TOKEN=$(gh auth token -u WinstronGer2195)` por comando.
+- **Seguridad:** desde el 12/12 la app tiene **Supabase Auth** (D10–D12): una cuenta por persona, roles Admin/Gerente/Analista, `anon` sin acceso y movimientos firmados e inmodificables. Siguen pendientes las claves de IA en `config` (S-01, MEJORAS 2.3) y el resto de §2. Revisión original: `seguridad/REVISION-2026-11-29.md`.
+- **Función `usuarios`:** se publica a mano desde el panel (Edge Functions → editor), pegando el archivo único generado a partir de `supabase/functions/`, con el nombre `usuarios` desde el inicio y el JWT apagado. Secret: `CLAVE_BASE` (mínimo 10).
 - **Respaldo:** el 29/11 se respaldaron la base y el Excel en `../_respaldos/PL125/`, fuera del repo. El próximo respaldo, solo a pedido (D8).
 - **Base local:** `npx supabase start` en los puertos 563xx y `npm run dev:local` en `localhost:3100` (D9). Probado por Fabia.
-- **Migraciones y CI:** `0001_esquema_inicial.sql` es la línea base. La primera corrida en GitHub (29/11) pasó **CI** y **Migraciones/verificar**; `aplicar` no corrió porque era `dev`.
+- **Migraciones y CI:** `0001` (línea base) y `0002` (usuarios y permisos) aplicadas en producción por el CI el 12/12. Los 36 tests pgTAP corren en cada push.
 
 ## 3. Próximos pasos (D3)
 
-**▶ Próxima sesión, empezar por acá: SEGURIDAD (MEJORAS §2)**
-1. **Fabia:** rotar la clave de **Gemini** en Google AI Studio (S-01).
-2. **Claude:** `npm audit fix` (sin `--force`), probar con `npm run dev:local` y el CI (MEJORAS 2.2).
-3. **Claude:** migración **0002**, que le quita a `anon` el `DELETE` en todas las tablas y la escritura en `config`, y activa RLS en `image_cache` (MEJORAS 2.4, S-03/S-04). Se prueba en la base local, con tests pgTAP, y pasa por el CI.
-4. **Fabia, antes del primer PR a `main`:** crear en GitHub el environment `produccion` (solo `main`) con el secret `SUPABASE_DB_URL` (MEJORAS 1.5b). Claude la guía paso a paso.
-5. **PR `dev` → `main`**: un solo deploy de Netlify, con todo lo anterior junto.
+**▶ Próxima sesión, empezar por acá** (detalle en MEJORAS):
+1. **Fabia:** dar de alta a CLARAN y a los 6 analistas desde Configuración → Usuarios (2.5e).
+2. **Claude, con OK de Fabia:** anular la fila `manager_password` de `config` (2.5c).
+3. **Claude:** IA por Edge Function y fuera las claves de `config` (2.3); después 2.6 a 2.9.
+4. Excel (0.4, 0.5), **latido** (1.7, D4) y **estética y PL-125** (§3, E-01).
+5. **Fabia, al final:** rotar Gemini y Anthropic (2.1).
 
-Después: el resto de §2 (IA por Edge Function, Supabase Auth); **estética y PL-125** (§3: título «PL125 Control de Reactivos V01» y formato nuevo de la PL-125 en papel, E-01); **latido** (D4).
-
-Dudas abiertas: **E-01** a **E-04** en DECISIONES §1.
+Dudas abiertas: **E-01** y **E-03** en DECISIONES §1.

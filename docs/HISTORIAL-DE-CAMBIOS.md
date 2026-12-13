@@ -8,6 +8,9 @@ Lo más reciente arriba. Una línea por cambio, citando la decisión (`Dnn`) o e
 - **Dependencias** (MEJORAS 2.2, S-05): `npm audit fix` sin `--force`; de 13 avisos queda 1 moderado en `@anthropic-ai/sdk` que no aplica a la app. Lint y build OK.
 - **Usuarios y permisos, en local** (MEJORAS 2.4 y 2.5, D10–D12): migración `0002_usuarios_y_permisos.sql` con tests pgTAP, Edge Function `usuarios`, login por usuario, cambio obligatorio de contraseña, sesión de 24 h y gestión de usuarios en Configuración. Falta llevarlo a producción (2.5b).
 - **Usuarios con Supabase Auth** decididos (D10–D12, cierra E-04); abre E-05. `ci.yml`: la auditoría de dependencias ya frena el CI ante avisos altos.
+- **En producción** (PR #1, merge `4c51e9f`): `0001` registrada como línea base, `0002` aplicada por el CI, función `usuarios` publicada y alta de `ADMINLAB`. Desde ahora se entra con usuario y contraseña.
+- Se eliminó la función sobrante `smart-handler` del panel (Fabia).
+- CI: los tests pgTAP en subcarpetas no se ejecutaban; corregido (`b32faaf`).
 - URL de Netlify anotada (MEJORAS 4.4).
 - MEJORAS: se quitó el 1.4b duplicado; la rotación de Gemini pasa al final del orden.
 

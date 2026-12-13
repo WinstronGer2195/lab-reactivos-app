@@ -2,9 +2,8 @@
 
 Backlog ordenado según **D3**. Cada punto cita su origen (`S-nn` = `seguridad/REVISION-2026-11-29.md`). Al terminar un punto: se marca `[x]` con la fecha, se anota una línea en el HISTORIAL y, si hubo decisión, en DECISIONES.
 
-> **▶ PRIMER PENDIENTE DE LA PRÓXIMA SESIÓN: §2 Seguridad**, en este orden:
-> ~~2.2 `npm audit fix`~~ (12/12) → 2.4 migración 0002 (sin `DELETE` para `anon`, `config` sin escritura pública, RLS en `image_cache`) → 1.5b environment `produccion` y secret → PR `dev` → `main`. La rotación de Gemini (2.1) va **al final** (Fabia, 12/12).
-> El detalle está en `LEEME.md` §3. §0 y §1 ya están hechos (29/11).
+> **▶ PRIMER PENDIENTE DE LA PRÓXIMA SESIÓN:** 2.5e altas de CLARAN y analistas (Fabia) → 2.5c anular `manager_password` (con OK) → 2.3 IA por Edge Function → 2.6 a 2.9 → 0.4/0.5 Excel → 1.7 latido → §3. La rotación de Gemini (2.1) va **al final** (Fabia, 12/12).
+> Hecho el 12/12: 2.2, 2.4, 2.5 (Auth en producción), 1.5b, 1.6 y 4.4. El detalle está en `LEEME.md` §3.
 
 > **Lo único que no espera:** rotar las claves de Gemini y Anthropic (S-01). Lo hace Fabia en las consolas de Google AI Studio y de Anthropic, en cualquier momento. Mientras sigan guardadas en `config`, la clave nueva vuelve a quedar expuesta, así que conviene rotarlas **otra vez** cuando se termine §2.3.
 
@@ -48,8 +47,8 @@ Backlog ordenado según **D3**. Cada punto cita su origen (`S-nn` = `seguridad/R
   - `dependabot.yml` y la plantilla de PR.
 
   En local pasan los tipos, el lint, el drift y el barrido. Falta la primera corrida en GitHub.
-- [ ] **1.5b** Fabia crea en GitHub el environment **`produccion`** (solo rama `main`) y su secret **`SUPABASE_DB_URL`** (session pooler con la contraseña nueva, percent-encodeada).
-- [ ] **1.6** Registrar `0001` como aplicada en producción. Lo hace **solo** el paso «Línea base» de `aplicar`, en el primer merge a `main` que traiga `supabase/`. Ese paso solo marca la migración, no ejecuta su SQL, y se frena si producción no tiene las 4 tablas.
+- [x] **1.5b** (12/12) Fabia crea en GitHub el environment **`produccion`** (solo rama `main`) y su secret **`SUPABASE_DB_URL`** (session pooler con la contraseña nueva, percent-encodeada).
+- [x] **1.6** (12/12, PR #1) Registrar `0001` como aplicada en producción. Lo hace **solo** el paso «Línea base» de `aplicar`, en el primer merge a `main` que traiga `supabase/`. Ese paso solo marca la migración, no ejecuta su SQL, y se frena si producción no tiene las 4 tablas.
 - [ ] **1.6b** Netlify: confirmar que los **branch deploys y deploy previews están apagados**, para que un push a `dev` o un PR no gaste créditos.
 - [ ] **1.7** Recién después: el **latido** como migración (D4).
 
@@ -60,7 +59,13 @@ Backlog ordenado según **D3**. Cada punto cita su origen (`S-nn` = `seguridad/R
 - [ ] **2.3** IA por Edge Function con la clave en los secrets de Supabase, y quitar las filas `*_api_key` de `config` con OK (S-01, S-07).
 - [x] **2.4** (12/12, en local) Migración `0002`: sin `DELETE`/`TRUNCATE` para la app, movimientos inmodificables (trigger, ni como postgres), RLS en `image_cache`, `anon` sin acceso a nada y `config` con escritura solo de Admin/Gerente (S-03, S-04). Se hizo junto con 2.5 (D10).
 - [x] **2.5** (12/12, en local) **Supabase Auth** (D10–D12): tabla `perfiles` con rol, `rol_actual()` en cada política, movimientos firmados por trigger (`usuario_id` + nombre real), contraseña base con cambio obligatorio a los 15 min, sesión de 24 h, Edge Function `usuarios` (crear, restablecer, desactivar, reactivar, cambiar clave), login por usuario y gestión en Configuración. 36 tests pgTAP + 30 escenarios de la función + prueba en el navegador (S-02, S-03, S-08).
-- [ ] **2.5b** Llevarlo a producción, en este orden:
+- [x] **2.5b** (12/12) En producción: PR #1 mergeado (`4c51e9f`), `0002` aplicada por el CI, función `usuarios` publicada desde el panel y alta inicial de `ADMINLAB` hecha (Fabia ya cambió su contraseña). Lecciones:
+  - el primer intento de `aplicar` falló por contraseña equivocada en `SUPABASE_DB_URL` (no tocó la base); se reseteó y se relanzó el job;
+  - en el editor del panel, el **identificador** de la función se fija al crearla: la primera quedó como `smart-handler` aunque se renombró. Hubo que crear otra con el nombre `usuarios` desde el inicio;
+  - la app no tiene botón para el alta inicial: se hizo con una llamada a la función sin sesión.
+- [x] **2.5d** (12/12) Fabia eliminó desde el panel la función sobrante `smart-handler`.
+- [ ] **2.5e** Dar de alta a CLARAN y a los 6 analistas desde Configuración, cada uno presente (la base dura 15 min).
+- Pasos que se siguieron:
   1. Fabia carga el secret de Edge Functions `CLAVE_BASE` (la URL de Netlify ya está en la función).
   2. Supabase → Authentication: signups apagados, mínimo 10 caracteres, letras y números.
   3. Publicar la función: `npx supabase functions deploy usuarios --no-verify-jwt` (pide PAT con permiso de Functions, **sin** API Keys) o desde el panel.
