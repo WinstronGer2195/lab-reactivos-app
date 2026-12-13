@@ -18,16 +18,18 @@ interface Props {
   onTransaction: (reagent: Partial<Reagent>, data: any) => void;
   currentUser: AnalystUser | null;
   userRole: UserRole | null;
+  /** Nombre de la cuenta que ingresó (D10). La base firma el movimiento igual. */
+  nombreUsuario?: string;
 }
 
-const OutputForm: React.FC<Props> = ({ reagents, analysts, transactions, onTransaction, currentUser, userRole }) => {
+const OutputForm: React.FC<Props> = ({ reagents, analysts, transactions, onTransaction, currentUser, userRole, nombreUsuario }) => {
   const [loading, setLoading] = useState(false);
   const [selectedReagentId, setSelectedReagentId] = useState('');
   const [outputMode, setOutputMode] = useState<'CONTAINER' | 'QUANTITY'>('CONTAINER');
   const [formData, setFormData] = useState({
     containers: 0,
     amount: 0,
-    analystName: currentUser?.name || (userRole === 'GERENTE' ? 'GERENTE' : ''),
+    analystName: currentUser?.name || nombreUsuario || '',
   });
 
   const [formError, setFormError] = useState<string | null>(null);

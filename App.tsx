@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { HashRouter as Router, Routes, Route, Link, Navigate, useLocation } from 'react-router-dom';
 import emailjs from '@emailjs/browser';
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { createClient, SupabaseClient, Session } from '@supabase/supabase-js';
 import {
   BeakerIcon, QueueListIcon, BellAlertIcon, PlusCircleIcon, MinusCircleIcon,
   ArrowRightOnRectangleIcon, HomeIcon, ChevronRightIcon, LockClosedIcon,
   Cog6ToothIcon, ClockIcon, CloudIcon, ArrowPathIcon, WifiIcon, ExclamationTriangleIcon, UserIcon,
-  CalendarDaysIcon, ArchiveBoxXMarkIcon
+  CalendarDaysIcon, ArchiveBoxXMarkIcon, KeyIcon
 } from '@heroicons/react/24/outline';
 
 import { Reagent, Transaction, UserRole, AnalystUser } from './types';
@@ -19,14 +19,15 @@ import ConfigView from './components/ConfigView';
 import CloudSyncView from './components/CloudSyncView';
 import EditReagentModal from './components/EditReagentModal';
 import ExpiryModal from './components/ExpiryModal';
+import CambiarClaveForm from './components/CambiarClaveForm';
 import { generateId, formatQuantity, normalizeToUnit } from './utils';
+import { MiPerfil, DURACION_SESION_MS, entrar, horaDeIngreso, leerMiPerfil, normalizarUsuario } from './services/authService';
 
 // Credenciales en .env.local (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY) o en localStorage via Nube Dual
 
 const STORAGE_KEY_SUPA_URL = 'reagentflow_supa_url';
 const STORAGE_KEY_SUPA_KEY = 'reagentflow_supa_key';
 const STORAGE_KEY_CLOUD_URL = 'reagentflow_cloud_url';
-const STORAGE_KEY_MG_PASSWORD = 'reagentflow_mg_pwd';
 const STORAGE_KEY_GEMINI     = 'reagentflow_gemini_key';
 const STORAGE_KEY_ANTHROPIC  = 'reagentflow_anthropic_key';
 const STORAGE_KEY_SYNC_QUEUE = 'reagentflow_sync_queue';
@@ -61,9 +62,10 @@ interface MobileNavProps {
   reagents: Reagent[];
   onOpenExpiryModal: () => void;
   syncQueueCount: number;
+  onOpenAccount: () => void;
 }
 
-const MobileNav: React.FC<MobileNavProps> = ({ role, reagents, onOpenExpiryModal, syncQueueCount }) => {
+const MobileNav: React.FC<MobileNavProps> = ({ role, reagents, onOpenExpiryModal, syncQueueCount, onOpenAccount }) => {
   const location = useLocation();
   const navItems = role === 'GERENTE'
     ? [
@@ -103,6 +105,10 @@ const MobileNav: React.FC<MobileNavProps> = ({ role, reagents, onOpenExpiryModal
         {urgentCount > 0 && <span className="absolute top-2 right-2 w-4 h-4 bg-red-500 text-white text-[9px] font-black rounded-full flex items-center justify-center">{urgentCount}</span>}
         <span className="text-[10px] font-bold mt-1 uppercase tracking-tighter">Vence</span>
       </button>
+      <button onClick={onOpenAccount} className="relative flex flex-col items-center justify-center shrink-0 min-w-[15%] h-full transition-colors text-slate-400 hover:text-indigo-600">
+        <UserIcon className="w-6 h-6" />
+        <span className="text-[10px] font-bold mt-1 uppercase tracking-tighter">Cuenta</span>
+      </button>
     </div>
   );
 };
@@ -138,15 +144,19 @@ const App: React.FC = () => {
   const [notifications, setNotifications] = useState<NotificationLog[]>([]);
   const [analysts, setAnalysts] = useState<AnalystUser[]>([]); // Lista de usuarios disponibles
   const [managerEmail, setManagerEmail] = useState<string>('');
-  const [mgPassword, setMgPassword] = useState<string | null>(localStorage.getItem(STORAGE_KEY_MG_PASSWORD));
   const [geminiKey, setGeminiKey] = useState<string>(localStorage.getItem(STORAGE_KEY_GEMINI) || '');
   const [anthropicKey, setAnthropicKey] = useState<string>(localStorage.getItem(STORAGE_KEY_ANTHROPIC) || '');
   
-  // Auth States
-  const [authInput, setAuthInput] = useState('');
+  // Cuentas con Supabase Auth (D10–D12)
+  const [perfil, setPerfil] = useState<MiPerfil | null>(null);
+  const [fase, setFase] = useState<'cargando' | 'login' | 'cambiar' | 'listo'>('cargando');
+  const [loginUsuario, setLoginUsuario] = useState('');
+  const [loginClave, setLoginClave] = useState('');
   const [authError, setAuthError] = useState('');
-  const [showManagerModal, setShowManagerModal] = useState(false);
-  const [showAnalystSelection, setShowAnalystSelection] = useState(false); // Modal para seleccionar analista
+  const [ingresando, setIngresando] = useState(false);
+  const [claveIngresada, setClaveIngresada] = useState<string | undefined>(undefined); // solo en memoria, para el cambio obligatorio
+  const [showAccount, setShowAccount] = useState(false);
+  const [showCambiarClave, setShowCambiarClave] = useState(false);
   const [editingReagentId, setEditingReagentId] = useState<string | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   
@@ -164,8 +174,8 @@ const App: React.FC = () => {
       if (!supaUrl.startsWith('http')) return null;
       globalSupabaseClient = createClient(supaUrl, supaKey, {
         auth: {
-          persistSession: false,
-          autoRefreshToken: false,
+          persistSession: true,
+          autoRefreshToken: true,
           detectSessionInUrl: false
         }
       });
@@ -191,13 +201,8 @@ const App: React.FC = () => {
       const { data: configData } = await supabase.from('config').select('*');
       if (configData) {
         const emailRow = configData.find(d => d.key === 'manager_email');
-        const pwdRow = configData.find(d => d.key === 'manager_password');
         const analystsRow = configData.find(d => d.key === 'analysts');
         if (emailRow) setManagerEmail(emailRow.value);
-        if (pwdRow) {
-          setMgPassword(pwdRow.value);
-          localStorage.setItem(STORAGE_KEY_MG_PASSWORD, pwdRow.value);
-        }
         if (analystsRow) {
           try {
             const parsed = JSON.parse(analystsRow.value);
@@ -263,10 +268,104 @@ const App: React.FC = () => {
     }
   }, [supabase]);
 
+  // --- Sesión: la base decide el rol (mi_perfil); acá solo se refleja ---
+  const limpiarSesion = useCallback(() => {
+    setRole(null); setCurrentUser(null); setPerfil(null);
+    setReagents([]); setTransactions([]); setClaveIngresada(undefined);
+    setShowAccount(false); setShowCambiarClave(false);
+  }, []);
+
+  const cerrarSesion = useCallback(async (mensaje?: string) => {
+    if (supabase) await supabase.auth.signOut();
+    limpiarSesion();
+    setLoginUsuario('');
+    setLoginClave('');
+    setAuthError(mensaje ?? '');
+    setFase('login');
+  }, [supabase, limpiarSesion]);
+
+  const evaluarSesion = useCallback(async () => {
+    if (!supabase) { setFase('login'); return; }
+    const p = await leerMiPerfil(supabase);
+    if (!p) { await cerrarSesion('Su usuario no tiene una cuenta habilitada. Consulte al Gerente.'); return; }
+    if (!p.activo) { await cerrarSesion('Su usuario está desactivado. Consulte al Gerente.'); return; }
+    if (p.debe_cambiar) {
+      if (p.clave_vencida) { await cerrarSesion('La contraseña base venció (dura 15 minutos). Pídale al Gerente o al Admin que la restablezca.'); return; }
+      setPerfil(p); setFase('cambiar'); return;
+    }
+    if (!p.sesion_vigente) { await cerrarSesion('Pasaron 24 horas desde su ingreso. Vuelva a ingresar.'); return; }
+    setPerfil(p);
+    setRole(p.rol === 'analista' ? 'ANALISTA' : 'GERENTE');
+    setCurrentUser(p.rol === 'analista' && p.departamento ? { name: p.nombre, department: p.departamento } : null);
+    setClaveIngresada(undefined);
+    setFase('listo');
+  }, [supabase, cerrarSesion]);
+
   useEffect(() => {
     if (EMAILJS_PUBLIC_KEY) emailjs.init(EMAILJS_PUBLIC_KEY);
-    if (supabase) pullData();
-  }, [supabase, pullData]);
+  }, []);
+
+  // Al abrir la app: ¿hay una sesión guardada?
+  useEffect(() => {
+    if (!supabase) { setFase('login'); return; }
+    let vivo = true;
+    supabase.auth.getSession().then(({ data }) => {
+      if (!vivo) return;
+      if (data.session) evaluarSesion(); else setFase('login');
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((evento) => {
+      if (evento === 'SIGNED_OUT') { limpiarSesion(); setFase('login'); }
+    });
+    return () => { vivo = false; sub.subscription.unsubscribe(); };
+  }, [supabase, evaluarSesion, limpiarSesion]);
+
+  // D12: la sesión dura 24 h desde el ingreso. La base ya deja de dar rol; acá
+  // se cierra la pantalla en el momento.
+  useEffect(() => {
+    if (fase !== 'listo' || !supabase) return;
+    let temporizador: ReturnType<typeof setTimeout> | undefined;
+    const revisar = async () => {
+      const { data } = await supabase.auth.getSession();
+      const ingreso = horaDeIngreso(data.session as Session | null);
+      if (!data.session || !ingreso) { cerrarSesion('Su sesión terminó. Vuelva a ingresar.'); return; }
+      const resta = ingreso + DURACION_SESION_MS - Date.now();
+      if (resta <= 0) { cerrarSesion('Pasaron 24 horas desde su ingreso. Vuelva a ingresar.'); return; }
+      clearTimeout(temporizador);
+      temporizador = setTimeout(revisar, Math.min(resta, 60 * 60 * 1000));
+    };
+    revisar();
+    const alVolver = () => { if (document.visibilityState === 'visible') revisar(); };
+    document.addEventListener('visibilitychange', alVolver);
+    return () => { clearTimeout(temporizador); document.removeEventListener('visibilitychange', alVolver); };
+  }, [fase, supabase, cerrarSesion]);
+
+  // Los datos se cargan solo con sesión y rol.
+  useEffect(() => {
+    if (fase === 'listo' && supabase) pullData();
+  }, [fase, supabase, pullData]);
+
+  const ingresar = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!supabase) { setAuthError('La app no tiene configurada la conexión a la base.'); return; }
+    setAuthError('');
+    setIngresando(true);
+    const error = await entrar(supabase, loginUsuario, loginClave);
+    setIngresando(false);
+    if (error) { setAuthError(error); return; }
+    setClaveIngresada(loginClave);
+    setLoginClave('');
+    await evaluarSesion();
+  };
+
+  const trasCambiarClave = async (claveNueva: string) => {
+    if (!supabase || !perfil) return;
+    setShowCambiarClave(false);
+    // Auth cierra las sesiones al cambiar la contraseña: se vuelve a entrar con la nueva.
+    const error = await entrar(supabase, perfil.usuario, claveNueva);
+    if (error) { await cerrarSesion('Contraseña guardada. Ingrese con la nueva.'); return; }
+    showToast('Contraseña guardada');
+    await evaluarSesion();
+  };
 
   // Keep-alive: evita que Supabase pause el proyecto por inactividad (plan gratuito: 7 días sin actividad = pausa)
   useEffect(() => {
@@ -335,8 +434,7 @@ const App: React.FC = () => {
     if (error) showToast("Error al guardar en la nube", "error");
   };
 
-  const updateMgSettings = async (pwd?: string, email?: string) => {
-    if (pwd) { setMgPassword(pwd); localStorage.setItem(STORAGE_KEY_MG_PASSWORD, pwd); await saveConfigKey('manager_password', pwd); }
+  const updateMgSettings = async (email: string) => {
     if (email) { setManagerEmail(email); await saveConfigKey('manager_email', email); }
     showToast("Ajustes sincronizados globalmente");
   };
@@ -353,18 +451,6 @@ const App: React.FC = () => {
     localStorage.setItem(STORAGE_KEY_ANTHROPIC, key);
     await saveConfigKey('anthropic_api_key', key);
     showToast("Clave de Claude guardada");
-  };
-
-  const addAnalyst = async (user: AnalystUser) => {
-    const newAnalysts = [...analysts, user];
-    setAnalysts(newAnalysts);
-    await saveConfigKey('analysts', JSON.stringify(newAnalysts));
-  };
-
-  const removeAnalyst = async (name: string) => {
-    const newAnalysts = analysts.filter(a => a.name !== name);
-    setAnalysts(newAnalysts);
-    await saveConfigKey('analysts', JSON.stringify(newAnalysts));
   };
 
   // --- FUNCIÓN DE ALERTA AUTOMÁTICA (Envío de correo) ---
@@ -493,7 +579,7 @@ const App: React.FC = () => {
       quantity: updatedReagent.currentStock, // Guardamos el stock final como cantidad
       displayQuantity: updatedReagent.currentStock,
       displayUnit: updatedReagent.baseUnit,
-      analyst: 'GERENTE (Ajuste)',
+      analyst: `${perfil?.nombre ?? 'Gerente'} (Ajuste)`, // la base firma igual con el nombre real
       timestamp,
       lot: updatedReagent.lot || '',
       verificationStatus: undefined
@@ -736,7 +822,7 @@ const App: React.FC = () => {
     return data.length;
   };
 
-  if (!role) {
+  if (fase !== 'listo' || !role) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-blue-600 to-indigo-900 flex items-center justify-center p-4 text-center">
         <div className="bg-white rounded-3xl shadow-2xl p-6 md:p-10 w-full max-w-md relative overflow-hidden">
@@ -746,96 +832,63 @@ const App: React.FC = () => {
           <BeakerIcon className="w-16 h-16 text-indigo-600 mx-auto mb-4" />
           <h1 className="text-3xl font-bold text-slate-800 mb-2">ReagentFlow</h1>
           <p className="text-slate-500 mb-8 font-medium italic">Gestión Laboratorial Centralizada</p>
-          <div className="space-y-4">
-            <button onClick={() => setShowAnalystSelection(true)} className="w-full bg-slate-50 border-2 border-slate-200 hover:border-indigo-600 hover:text-indigo-600 text-slate-700 font-bold py-5 px-6 rounded-2xl transition-all flex items-center justify-between group">
-              <div className="flex items-center gap-3"><QueueListIcon className="w-6 h-6" /><span>Analista</span></div>
-              <ChevronRightIcon className="w-5 h-5 opacity-50 group-hover:opacity-100" />
-            </button>
-            <button onClick={() => { setAuthInput(''); setAuthError(''); setShowManagerModal(true); }} className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-5 px-6 rounded-2xl transition-all flex items-center justify-between group shadow-xl">
-              <div className="flex items-center gap-3"><BellAlertIcon className="w-6 h-6" /><span>Gerente</span></div>
-              <ChevronRightIcon className="w-5 h-5 opacity-50 group-hover:opacity-100" />
-            </button>
-          </div>
+
+          {fase === 'cargando' && (
+            <div className="flex flex-col items-center justify-center py-8 text-slate-400">
+              <ArrowPathIcon className="w-8 h-8 animate-spin mb-2" />
+              <p className="text-sm font-bold">Verificando sesión…</p>
+            </div>
+          )}
+
+          {fase === 'login' && (
+            <form onSubmit={ingresar} className="space-y-4 text-left">
+              <div className="space-y-1">
+                <label htmlFor="login-usuario" className="text-xs font-bold text-slate-600 flex items-center gap-1"><UserIcon className="w-4 h-4" /> Usuario</label>
+                <input
+                  id="login-usuario" autoFocus type="text" placeholder="EJ.: GERARDOR"
+                  autoCapitalize="characters" autoCorrect="off" autoComplete="username" spellCheck={false}
+                  className="w-full px-4 py-4 bg-slate-50 border-2 border-slate-200 rounded-xl outline-none focus:border-indigo-500 transition-all font-mono font-bold tracking-widest uppercase"
+                  value={loginUsuario} onChange={(e) => setLoginUsuario(normalizarUsuario(e.target.value))} required
+                />
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="login-clave" className="text-xs font-bold text-slate-600 flex items-center gap-1"><LockClosedIcon className="w-4 h-4" /> Contraseña</label>
+                <input
+                  id="login-clave" type="password" autoComplete="current-password"
+                  className="w-full px-4 py-4 bg-slate-50 border-2 border-slate-200 rounded-xl outline-none focus:border-indigo-500 transition-all"
+                  value={loginClave} onChange={(e) => setLoginClave(e.target.value)} required
+                />
+              </div>
+              {authError && <p className="text-red-600 text-xs font-bold" role="alert">{authError}</p>}
+              <button type="submit" disabled={ingresando || !supabase} className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold py-4 rounded-xl shadow-xl flex items-center justify-center gap-2">
+                <ArrowRightOnRectangleIcon className="w-5 h-5" /> {ingresando ? 'Ingresando…' : 'Ingresar'}
+              </button>
+              <p className="text-[11px] text-slate-400 text-center">¿Olvidó su contraseña? Pídale al Gerente que la restablezca.</p>
+            </form>
+          )}
+
+          {fase === 'cambiar' && supabase && perfil && (
+            <div className="space-y-3">
+              <p className="text-sm font-bold text-slate-700">Hola, {perfil.nombre}</p>
+              <CambiarClaveForm
+                supabase={supabase}
+                claveActualConocida={claveIngresada}
+                obligatorio
+                onListo={trasCambiarClave}
+                onCancelar={() => cerrarSesion()}
+                onVencida={(m) => cerrarSesion(m)}
+              />
+            </div>
+          )}
+
           <div className="mt-8 flex flex-col items-center gap-2">
             {supabase ? (
               <div className="flex items-center gap-1.5 text-emerald-600 text-[10px] font-black uppercase tracking-widest"><WifiIcon className="w-3.5 h-3.5"/> Nube Conectada</div>
             ) : (
-              <div className="flex flex-col items-center gap-2">
-                <div className="flex items-center gap-1.5 text-slate-400 text-[10px] font-black uppercase tracking-widest"><ExclamationTriangleIcon className="w-3.5 h-3.5"/> Modo Local / Sin Config</div>
-              </div>
+              <div className="flex items-center gap-1.5 text-slate-400 text-[10px] font-black uppercase tracking-widest"><ExclamationTriangleIcon className="w-3.5 h-3.5"/> Sin conexión configurada</div>
             )}
           </div>
         </div>
-        
-        {/* Modal Selección Analista */}
-        {showAnalystSelection && (
-          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm">
-            <div className="bg-white rounded-3xl shadow-2xl w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-              <div className="bg-slate-50 p-6 border-b border-slate-100 flex items-center gap-3 text-left">
-                <div className="p-2 bg-indigo-100 rounded-lg"><UserIcon className="w-6 h-6 text-indigo-600" /></div>
-                <div><h3 className="font-bold text-slate-800">Seleccionar Usuario</h3><p className="text-xs text-slate-500">Acceso como Analista</p></div>
-              </div>
-              <div className="p-4 max-h-[60vh] overflow-y-auto scrollbar-hide space-y-2">
-                {isSyncing ? (
-                  <div className="flex flex-col items-center justify-center py-8 text-slate-400">
-                    <ArrowPathIcon className="w-8 h-8 animate-spin mb-2" />
-                    <p className="text-sm font-bold">Cargando analistas...</p>
-                  </div>
-                ) : analysts.length > 0 ? analysts.map((a, idx) => (
-                  <button 
-                    key={idx}
-                    onClick={() => {
-                      setCurrentUser(a);
-                      setRole('ANALISTA');
-                      setShowAnalystSelection(false);
-                      showToast(`Bienvenido/a, ${a.name}`);
-                    }}
-                    className="w-full p-4 bg-slate-50 hover:bg-indigo-50 border border-slate-100 hover:border-indigo-200 rounded-xl flex justify-between items-center group transition-all"
-                  >
-                    <div className="text-left">
-                      <p className="font-bold text-slate-700 group-hover:text-indigo-700">{a.name}</p>
-                      <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">{a.department}</p>
-                    </div>
-                    <ChevronRightIcon className="w-5 h-5 text-slate-300 group-hover:text-indigo-500" />
-                  </button>
-                )) : (
-                   <p className="text-center text-slate-400 text-sm py-8 italic">No hay analistas registrados. Pida al gerente que los añada.</p>
-                )}
-              </div>
-              <div className="p-4 border-t border-slate-100 bg-slate-50">
-                 <button onClick={() => setShowAnalystSelection(false)} className="w-full py-3 text-slate-500 font-bold hover:bg-slate-200 rounded-xl transition-colors">Cancelar</button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Modal Auth Gerente */}
-        {showManagerModal && (
-          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm">
-            <div className="bg-white rounded-3xl shadow-2xl w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-              <div className="bg-slate-50 p-6 border-b border-slate-100 flex items-center gap-3 text-left">
-                <div className="p-2 bg-indigo-100 rounded-lg"><LockClosedIcon className="w-6 h-6 text-indigo-600" /></div>
-                <div><h3 className="font-bold text-slate-800">Acceso Seguro</h3><p className="text-xs text-slate-500">Módulo Gerencial</p></div>
-              </div>
-              <form onSubmit={(e) => {
-                e.preventDefault();
-                if (!mgPassword) {
-                  if (authInput.length < 4) { setAuthError('Mínimo 4 caracteres'); return; }
-                  updateMgSettings(authInput); setRole('GERENTE'); setShowManagerModal(false);
-                }
-                else if (authInput === mgPassword) { setRole('GERENTE'); setShowManagerModal(false); }
-                else { setAuthError('Clave incorrecta'); }
-              }} className="p-6 space-y-4">
-                <input autoFocus type="password" placeholder="****" className="w-full px-4 py-4 bg-slate-50 border-2 border-slate-200 rounded-xl outline-none focus:border-indigo-500 transition-all text-center text-2xl tracking-widest font-bold" value={authInput} onChange={(e) => setAuthInput(e.target.value)} />
-                {authError && <p className="text-red-600 text-xs font-bold text-center">{authError}</p>}
-                <div className="flex gap-3 pt-2">
-                  <button type="button" onClick={() => setShowManagerModal(false)} className="flex-1 py-3 text-slate-500 font-bold hover:bg-slate-100 rounded-xl">Cerrar</button>
-                  <button type="submit" className="flex-[2] bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl shadow-lg">Entrar</button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
       </div>
     );
   }
@@ -876,11 +929,11 @@ const App: React.FC = () => {
                   <Link to="/config" className="text-slate-400 hover:text-indigo-600"><Cog6ToothIcon className="w-6 h-6" /></Link>
                 </>
               )}
-              {role === 'ANALISTA' && currentUser && (
-                <div className="flex items-center gap-2 px-3 py-1 bg-slate-100 rounded-lg">
+              {perfil && (
+                <button onClick={() => setShowAccount(true)} className="flex items-center gap-2 px-3 py-1 bg-slate-100 hover:bg-indigo-50 rounded-lg" title="Mi cuenta">
                    <UserIcon className="w-4 h-4 text-indigo-500"/>
-                   <span className="text-xs font-bold text-slate-600">{currentUser.name}</span>
-                </div>
+                   <span className="text-xs font-bold text-slate-600">{perfil.nombre}</span>
+                </button>
               )}
               <div className="h-6 w-[1px] bg-slate-200 mx-2"></div>
               <button onClick={() => pullData()} className={`p-2 rounded-lg transition-all ${isSyncing ? 'text-indigo-600' : 'text-slate-400 hover:text-indigo-600'}`}>
@@ -890,22 +943,50 @@ const App: React.FC = () => {
                 {supabase ? <WifiIcon className="w-3.5 h-3.5" /> : <ExclamationTriangleIcon className="w-3.5 h-3.5" />}
                 <span className="text-[10px] font-black uppercase tracking-widest">{supabase ? 'Nube' : 'Sin Config'}</span>
               </div>
-              <button onClick={() => { setRole(null); setCurrentUser(null); }} className="text-slate-400 hover:text-red-600"><ArrowRightOnRectangleIcon className="w-6 h-6" /></button>
+              <button onClick={() => cerrarSesion()} className="text-slate-400 hover:text-red-600" title="Salir" aria-label="Salir"><ArrowRightOnRectangleIcon className="w-6 h-6" /></button>
             </div>
           </div>
         </nav>
         <main className="flex-grow w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
           <Routes>
             <Route path="/" element={<InventoryView reagents={reagents} userRole={role} onDelete={handleDeleteReagent} onEdit={setEditingReagentId} />} />
-            <Route path="/ingreso" element={<InputForm reagents={reagents} analysts={analysts} onTransaction={handleTransaction} transactions={transactions} currentUser={currentUser} userRole={role} supabase={supabase} />} />
-            <Route path="/salida" element={<OutputForm reagents={reagents} analysts={analysts} transactions={transactions} onTransaction={handleTransaction} currentUser={currentUser} userRole={role} />} />
+            <Route path="/ingreso" element={<InputForm reagents={reagents} analysts={analysts} onTransaction={handleTransaction} transactions={transactions} currentUser={currentUser} userRole={role} nombreUsuario={perfil?.nombre} supabase={supabase} />} />
+            <Route path="/salida" element={<OutputForm reagents={reagents} analysts={analysts} transactions={transactions} onTransaction={handleTransaction} currentUser={currentUser} userRole={role} nombreUsuario={perfil?.nombre} />} />
             <Route path="/historial" element={<HistoryView transactions={transactions} reagents={reagents} supabase={supabase} />} />
             <Route path="/alertas" element={role === 'GERENTE' ? <AlertsView reagents={reagents} markAsOrdered={handleMarkAsOrdered} onUpdateMinStock={() => {}} notifications={notifications} /> : <Navigate to="/" />} />
             <Route path="/nube" element={role === 'GERENTE' ? <CloudSyncView supaUrl={supaUrl} setSupaUrl={(url) => { setSupaUrl(url); localStorage.setItem(STORAGE_KEY_SUPA_URL, url); }} supaKey={supaKey} setSupaKey={(key) => { setSupaKey(key); localStorage.setItem(STORAGE_KEY_SUPA_KEY, key); }} cloudUrl={cloudUrl} setCloudUrl={(url) => { setCloudUrl(url); localStorage.setItem(STORAGE_KEY_CLOUD_URL, url); saveConfigKey('cloud_url', url); }} showToast={showToast} onSync={pullData} onRecoverHistory={handleRecoverHistory} /> : <Navigate to="/" />} />
-            <Route path="/config" element={role === 'GERENTE' ? <ConfigView updateMgSettings={updateMgSettings} analysts={analysts} onAddAnalyst={addAnalyst} onRemoveAnalyst={removeAnalyst} currentMg={mgPassword} currentEmail={managerEmail} geminiKey={geminiKey} onUpdateGeminiKey={updateGeminiKey} anthropicKey={anthropicKey} onUpdateAnthropicKey={updateAnthropicKey} /> : <Navigate to="/" />} />
+            <Route path="/config" element={role === 'GERENTE' && supabase ? <ConfigView supabase={supabase} esAdmin={perfil?.rol === 'admin'} analistasAnteriores={analysts} updateMgSettings={updateMgSettings} currentEmail={managerEmail} geminiKey={geminiKey} onUpdateGeminiKey={updateGeminiKey} anthropicKey={anthropicKey} onUpdateAnthropicKey={updateAnthropicKey} /> : <Navigate to="/" />} />
           </Routes>
         </main>
-        <MobileNav role={role} reagents={reagents} onOpenExpiryModal={() => setShowExpiryModal(true)} syncQueueCount={syncQueueCount} />
+        <MobileNav role={role} reagents={reagents} onOpenExpiryModal={() => setShowExpiryModal(true)} syncQueueCount={syncQueueCount} onOpenAccount={() => setShowAccount(true)} />
+        {showAccount && perfil && supabase && (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm">
+            <div className="bg-white rounded-3xl shadow-2xl w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+              <div className="bg-slate-50 p-6 border-b border-slate-100 flex items-center gap-3">
+                <div className="p-2 bg-indigo-100 rounded-lg"><UserIcon className="w-6 h-6 text-indigo-600" /></div>
+                <div className="min-w-0">
+                  <h3 className="font-bold text-slate-800 truncate">{perfil.nombre}</h3>
+                  <p className="text-xs text-slate-500 font-mono font-bold">{perfil.usuario} · {perfil.rol === 'admin' ? 'Admin' : perfil.rol === 'gerente' ? 'Gerente' : `Analista · ${perfil.departamento ?? ''}`}</p>
+                </div>
+              </div>
+              <div className="p-6">
+                {showCambiarClave ? (
+                  <CambiarClaveForm supabase={supabase} onListo={trasCambiarClave} onCancelar={() => setShowCambiarClave(false)} />
+                ) : (
+                  <div className="space-y-3">
+                    <button onClick={() => setShowCambiarClave(true)} className="w-full py-3 bg-slate-50 hover:bg-indigo-50 border border-slate-200 rounded-xl font-bold text-slate-700 flex items-center justify-center gap-2">
+                      <KeyIcon className="w-5 h-5" /> Cambiar mi contraseña
+                    </button>
+                    <button onClick={() => cerrarSesion()} className="w-full py-3 bg-red-50 hover:bg-red-100 border border-red-200 rounded-xl font-bold text-red-700 flex items-center justify-center gap-2">
+                      <ArrowRightOnRectangleIcon className="w-5 h-5" /> Salir
+                    </button>
+                    <button onClick={() => setShowAccount(false)} className="w-full py-2 text-slate-500 font-bold hover:bg-slate-100 rounded-xl">Cerrar</button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
         {deleteConfirmId && (() => {
           const reagent = reagents.find(r => r.id === deleteConfirmId);
           return (

@@ -22,3 +22,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Copias de resguardo locales de Claude Code (no van al repo)
+.claude/_backup/
+
+# Secrets locales de las Edge Functions (CLAVE_BASE, D12). Nunca al repo.
+supabase/functions/.env

@@ -1,0 +1,46 @@
+# CI de cada push a dev y de cada PR: barrido de secretos, tipos y build.
+# Corre en GitHub Actions (minutos de GitHub), NO en Netlify: no gasta créditos de Netlify.
+# Las migraciones tienen su propio workflow (migraciones.yml).
+# Adaptado de Inspecciones Eléctricas (2026-11-29).
+name: CI
+
+on:
+  push:
+    branches: [dev]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  calidad:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci --no-fund
+
+      - name: Barrido de secretos (con control positivo)
+        run: bash scripts/barrer-secretos.sh --todo
+
+      # Frena el CI ante avisos altos o críticos (MEJORAS 2.2, hecho el 12/12).
+      # Los moderados no frenan: hoy queda uno en @anthropic-ai/sdk que no aplica (ver 2.3).
+      - name: Auditoría de dependencias
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Tipos
+        run: npm run lint
+
+      - name: Build
+        run: npm run build

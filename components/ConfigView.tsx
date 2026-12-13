@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
-import { LockClosedIcon, ShieldCheckIcon, EnvelopeIcon, UserPlusIcon, TrashIcon, UsersIcon, SparklesIcon, EyeIcon, EyeSlashIcon } from '@heroicons/react/24/solid';
-import { AnalystUser, Department } from '../types';
+import { ShieldCheckIcon, EnvelopeIcon, SparklesIcon, EyeIcon, EyeSlashIcon } from '@heroicons/react/24/solid';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { AnalystUser } from '../types';
+import UsuariosPanel from './UsuariosPanel';
 
 interface Props {
-  updateMgSettings: (mg?: string, email?: string) => void;
-  analysts: AnalystUser[];
-  onAddAnalyst: (user: AnalystUser) => void;
-  onRemoveAnalyst: (name: string) => void;
-  currentMg: string | null;
+  supabase: SupabaseClient;
+  esAdmin: boolean;
+  /** Lista de analistas anterior a las cuentas (D10): se ofrece para dar de alta. */
+  analistasAnteriores: AnalystUser[];
+  updateMgSettings: (email: string) => void;
   currentEmail: string;
   geminiKey: string;
   onUpdateGeminiKey: (key: string) => void;
@@ -15,22 +17,17 @@ interface Props {
   onUpdateAnthropicKey: (key: string) => void;
 }
 
-const ConfigView: React.FC<Props> = ({ updateMgSettings, analysts, onAddAnalyst, onRemoveAnalyst, currentMg, currentEmail, geminiKey, onUpdateGeminiKey, anthropicKey, onUpdateAnthropicKey }) => {
-  const [mgInput, setMgInput] = useState('');
+const ConfigView: React.FC<Props> = ({ supabase, esAdmin, analistasAnteriores, updateMgSettings, currentEmail, geminiKey, onUpdateGeminiKey, anthropicKey, onUpdateAnthropicKey }) => {
   const [emailInput, setEmailInput] = useState(currentEmail);
-  const [newAnalystName, setNewAnalystName] = useState('');
-  const [newAnalystDept, setNewAnalystDept] = useState<Department>('Fisicoquímico');
   const [success, setSuccess] = useState('');
-  const [analystError, setAnalystError] = useState('');
   const [geminiInput, setGeminiInput] = useState('');
   const [anthropicInput, setAnthropicInput] = useState('');
   const [showKey, setShowKey] = useState(false);
 
   const handleSaveSettings = (e: React.FormEvent) => {
     e.preventDefault();
-    updateMgSettings(mgInput || undefined, emailInput);
+    updateMgSettings(emailInput);
     setSuccess('Ajustes guardados correctamente.');
-    if (mgInput) setMgInput('');
     setTimeout(() => setSuccess(''), 3000);
   };
 
@@ -52,28 +49,12 @@ const ConfigView: React.FC<Props> = ({ updateMgSettings, analysts, onAddAnalyst,
     setTimeout(() => setSuccess(''), 3000);
   };
 
-  const handleAddAnalyst = (e: React.FormEvent) => {
-    e.preventDefault();
-    setAnalystError('');
-    if (newAnalystName.trim()) {
-      if (analysts.some(a => a.name.toLowerCase() === newAnalystName.trim().toLowerCase())) {
-        setAnalystError('Este nombre ya existe en la lista.');
-        return;
-      }
-      onAddAnalyst({ name: newAnalystName.trim(), department: newAnalystDept });
-      setNewAnalystName('');
-      setNewAnalystDept('Fisicoquímico');
-      setSuccess('Analista añadido.');
-      setTimeout(() => setSuccess(''), 2000);
-    }
-  };
-
   return (
     <div className="max-w-4xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-8 pb-10">
       <div className="space-y-6">
         <div>
           <h1 className="text-2xl font-bold text-slate-800">Seguridad y Notificaciones</h1>
-          <p className="text-slate-500">Gestión de accesos y alertas automáticas.</p>
+          <p className="text-slate-500">Alertas automáticas e inteligencia artificial.</p>
         </div>
 
         <div className="bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden">
@@ -93,20 +74,6 @@ const ConfigView: React.FC<Props> = ({ updateMgSettings, analysts, onAddAnalyst,
                 className="w-full px-4 py-3 bg-slate-50 border-2 border-slate-200 rounded-2xl focus:border-indigo-500 outline-none transition-all"
                 value={emailInput}
                 onChange={(e) => setEmailInput(e.target.value)}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-sm font-bold text-slate-700 flex items-center gap-2">
-                <LockClosedIcon className="w-4 h-4 text-indigo-500" />
-                Cambiar Clave Maestra
-              </label>
-              <input
-                type="password"
-                placeholder="**** (Dejar vacío para no cambiar)"
-                className="w-full px-4 py-3 bg-slate-50 border-2 border-slate-200 rounded-2xl focus:border-indigo-500 outline-none transition-all"
-                value={mgInput}
-                onChange={(e) => setMgInput(e.target.value)}
               />
             </div>
 
@@ -192,67 +159,10 @@ const ConfigView: React.FC<Props> = ({ updateMgSettings, analysts, onAddAnalyst,
 
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800">Gestión de Analistas</h1>
-          <p className="text-slate-500">Administre el personal y sus departamentos.</p>
+          <h1 className="text-2xl font-bold text-slate-800">Usuarios y Accesos</h1>
+          <p className="text-slate-500">Cuentas personales: cada movimiento queda a nombre de quien lo cargó.</p>
         </div>
-
-        <div className="bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden">
-          <div className="p-6 border-b border-slate-100 bg-slate-50 flex items-center gap-3">
-            <UsersIcon className="w-6 h-6 text-indigo-600" />
-            <h2 className="font-bold text-slate-800">Personal Registrado</h2>
-          </div>
-
-          <div className="p-6 space-y-6">
-            <form onSubmit={handleAddAnalyst} className="space-y-3">
-              <input
-                type="text"
-                placeholder="Nombre del analista..."
-                required
-                className="w-full px-4 py-3 bg-slate-50 border-2 border-slate-200 rounded-2xl focus:border-indigo-500 outline-none transition-all"
-                value={newAnalystName}
-                onChange={(e) => { setNewAnalystName(e.target.value); setAnalystError(''); }}
-              />
-              {analystError && <p className="text-xs font-bold text-red-600 pl-1">{analystError}</p>}
-              <div className="flex gap-2">
-                <select
-                  className="flex-grow px-4 py-3 bg-slate-50 border-2 border-slate-200 rounded-2xl focus:border-indigo-500 outline-none font-bold text-slate-600"
-                  value={newAnalystDept}
-                  onChange={(e) => setNewAnalystDept(e.target.value as Department)}
-                >
-                  <option value="Fisicoquímico">Fisicoquímico</option>
-                  <option value="Microbiología">Microbiología</option>
-                  <option value="Molecular">Molecular</option>
-                </select>
-                <button type="submit" className="bg-indigo-600 p-4 text-white rounded-2xl shadow-lg hover:bg-indigo-700 transition-all">
-                  <UserPlusIcon className="w-5 h-5" />
-                </button>
-              </div>
-            </form>
-
-            <div className="space-y-2 max-h-[300px] overflow-y-auto scrollbar-hide">
-              {analysts.length > 0 ? (
-                analysts.map((a, idx) => (
-                  <div key={idx} className="flex justify-between items-center p-4 bg-slate-50 rounded-2xl border border-slate-100 group">
-                    <div>
-                      <p className="font-bold text-slate-800">{a.name}</p>
-                      <p className="text-[10px] text-indigo-500 font-black uppercase tracking-widest">{a.department}</p>
-                    </div>
-                    <button
-                      onClick={() => onRemoveAnalyst(a.name)}
-                      className="p-2 text-slate-400 hover:text-red-600 transition-colors opacity-0 group-hover:opacity-100"
-                    >
-                      <TrashIcon className="w-5 h-5" />
-                    </button>
-                  </div>
-                ))
-              ) : (
-                <div className="py-10 text-center text-slate-400 italic text-sm">
-                  No hay analistas registrados.
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
+        <UsuariosPanel supabase={supabase} esAdmin={esAdmin} analistasAnteriores={analistasAnteriores} />
       </div>
 
       {success && (
