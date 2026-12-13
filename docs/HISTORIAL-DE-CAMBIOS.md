@@ -4,6 +4,13 @@ Lo más reciente arriba. Una línea por cambio, citando la decisión (`Dnn`) o e
 
 ---
 
+## 2026-12-12
+- **Dependencias** (MEJORAS 2.2, S-05): `npm audit fix` sin `--force`; de 13 avisos queda 1 moderado en `@anthropic-ai/sdk` que no aplica a la app. Lint y build OK.
+- **Usuarios y permisos, en local** (MEJORAS 2.4 y 2.5, D10–D12): migración `0002_usuarios_y_permisos.sql` con tests pgTAP, Edge Function `usuarios`, login por usuario, cambio obligatorio de contraseña, sesión de 24 h y gestión de usuarios en Configuración. Falta llevarlo a producción (2.5b).
+- **Usuarios con Supabase Auth** decididos (D10–D12, cierra E-04); abre E-05. `ci.yml`: la auditoría de dependencias ya frena el CI ante avisos altos.
+- URL de Netlify anotada (MEJORAS 4.4).
+- MEJORAS: se quitó el 1.4b duplicado; la rotación de Gemini pasa al final del orden.
+
 ## 2026-11-29
 - **Cierre de sesión**: primera corrida del CI en GitHub, verde (CI y Migraciones/verificar). Próxima sesión: seguridad (LEEME §3, MEJORAS §2).
 - **CI de GitHub** (MEJORAS 1.5): `.github/workflows/ci.yml`, `migraciones.yml` (con paso de línea base para 0001), `dependabot.yml`, plantilla de PR y `scripts/barrer-secretos.sh`.

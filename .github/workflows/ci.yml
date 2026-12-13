@@ -34,10 +34,9 @@ jobs:
       - name: Barrido de secretos (con control positivo)
         run: bash scripts/barrer-secretos.sh --todo
 
-      # Hoy hay avisos altos y uno crítico (revisión S-05, MEJORAS 2.2): se informa
-      # sin frenar el CI. Cuando se haga `npm audit fix`, sacar continue-on-error.
-      - name: Auditoría de dependencias (informativa hasta MEJORAS 2.2)
-        continue-on-error: true
+      # Frena el CI ante avisos altos o críticos (MEJORAS 2.2, hecho el 12/12).
+      # Los moderados no frenan: hoy queda uno en @anthropic-ai/sdk que no aplica (ver 2.3).
+      - name: Auditoría de dependencias
         run: npm audit --omit=dev --audit-level=high
 
       - name: Tipos

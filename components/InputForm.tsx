@@ -22,6 +22,8 @@ interface Props {
   onTransaction: (reagent: Partial<Reagent>, data: any) => void;
   currentUser: AnalystUser | null;
   userRole: UserRole | null;
+  /** Nombre de la cuenta que ingresó (D10). La base firma el movimiento igual. */
+  nombreUsuario?: string;
   supabase: SupabaseClient | null;
 }
 
@@ -29,7 +31,7 @@ const BASE_UNITS_LIQUID = ['mL', 'L', 'uL'];
 const BASE_UNITS_SOLID = ['g', 'kg', 'mg'];
 const BASE_UNITS_PKG = ['unidades', 'Rx'];
 
-const InputForm: React.FC<Props> = ({ reagents, analysts, transactions, onTransaction, currentUser, userRole, supabase }) => {
+const InputForm: React.FC<Props> = ({ reagents, analysts, transactions, onTransaction, currentUser, userRole, nombreUsuario, supabase }) => {
   const [loading, setLoading] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
@@ -73,7 +75,7 @@ const InputForm: React.FC<Props> = ({ reagents, analysts, transactions, onTransa
     lot: '',
     cas: '',
     department: (currentUser?.department || 'Fisicoquímico') as Department,
-    analystName: currentUser?.name || (userRole === 'GERENTE' ? 'GERENTE' : ''),
+    analystName: currentUser?.name || nombreUsuario || '',
     minStock: 0,
     verificationStatus: 'No Conforme' as 'Conforme' | 'No Conforme'
   });

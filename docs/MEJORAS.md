@@ -3,7 +3,7 @@
 Backlog ordenado según **D3**. Cada punto cita su origen (`S-nn` = `seguridad/REVISION-2026-11-29.md`). Al terminar un punto: se marca `[x]` con la fecha, se anota una línea en el HISTORIAL y, si hubo decisión, en DECISIONES.
 
 > **▶ PRIMER PENDIENTE DE LA PRÓXIMA SESIÓN: §2 Seguridad**, en este orden:
-> rotar Gemini (Fabia) → 2.2 `npm audit fix` → 2.4 migración 0002 (sin `DELETE` para `anon`, `config` sin escritura pública, RLS en `image_cache`) → 1.5b environment `produccion` y secret → PR `dev` → `main`.
+> ~~2.2 `npm audit fix`~~ (12/12) → 2.4 migración 0002 (sin `DELETE` para `anon`, `config` sin escritura pública, RLS en `image_cache`) → 1.5b environment `produccion` y secret → PR `dev` → `main`. La rotación de Gemini (2.1) va **al final** (Fabia, 12/12).
 > El detalle está en `LEEME.md` §3. §0 y §1 ya están hechos (29/11).
 
 > **Lo único que no espera:** rotar las claves de Gemini y Anthropic (S-01). Lo hace Fabia en las consolas de Google AI Studio y de Anthropic, en cualquier momento. Mientras sigan guardadas en `config`, la clave nueva vuelve a quedar expuesta, así que conviene rotarlas **otra vez** cuando se termine §2.3.
@@ -39,7 +39,6 @@ Backlog ordenado según **D3**. Cada punto cita su origen (`S-nn` = `seguridad/R
 
   Barrido de secretos en 0 y control positivo con 437 filas.
 - [x] **1.4** (29/11) `npx supabase start` aplicó 0001 y el seed: 129 reactivos y 305 movimientos, igual que producción. `npm run dev:local` levanta la app en `http://localhost:3100` contra la base local (`.env.docker.local`, ignorado por Git). Verificado: la app usa `127.0.0.1:56321` y la API devuelve 305 movimientos.
-- [ ] **1.4b** Fabia recorre la app en `localhost:3100`: entrar como gerente con `local1234`, hacer un ingreso y una salida, y confirmar que aparecen en Studio (`http://127.0.0.1:56323`).
 - [x] **1.4b** (29/11) Fabia hizo una carga en `localhost:3100` y apareció en el Historial.
 - [x] **1.5** (29/11) CI armado en `.github/`, adaptado de Electricidad:
   - `ci.yml`: barrido de secretos, `npm audit` (informativo hasta 2.2), tipos y build;
@@ -57,10 +56,17 @@ Backlog ordenado según **D3**. Cada punto cita su origen (`S-nn` = `seguridad/R
 ## §2 Seguridad (prioridad 2, revisión del 29/11)
 
 - [ ] **2.1** Rotar las claves de Gemini y Anthropic (S-01). Lo hace Fabia; ver el aviso de arriba.
-- [ ] **2.2** `npm audit fix`, **sin** `--force` (S-05): 1 crítica (`protobufjs`), 3 altas.
+- [x] **2.2** (12/12) `npm audit fix`, **sin** `--force` (S-05): de 13 avisos (1 crítico, 8 altos) quedó **1 moderado** en `@anthropic-ai/sdk` (GHSA-p7fg-763f-g4gf, permisos de archivos de la *memory tool*, que la app no usa). Arreglarlo pide la 1.x con `--force`; se resuelve solo con 2.3, cuando la IA pase a Edge Function. Lint y build OK.
 - [ ] **2.3** IA por Edge Function con la clave en los secrets de Supabase, y quitar las filas `*_api_key` de `config` con OK (S-01, S-07).
-- [ ] **2.4** Parche rápido de RLS, como migración: sin `delete` para `anon` en ninguna tabla, y `config` sin escritura pública (S-03, S-04).
-- [ ] **2.5** **Supabase Auth** (E-04): rol en `app_metadata`, RLS por rol, `auth.uid()` en cada movimiento por trigger y sin clave del gerente en `config` (S-02, S-03, S-08).
+- [x] **2.4** (12/12, en local) Migración `0002`: sin `DELETE`/`TRUNCATE` para la app, movimientos inmodificables (trigger, ni como postgres), RLS en `image_cache`, `anon` sin acceso a nada y `config` con escritura solo de Admin/Gerente (S-03, S-04). Se hizo junto con 2.5 (D10).
+- [x] **2.5** (12/12, en local) **Supabase Auth** (D10–D12): tabla `perfiles` con rol, `rol_actual()` en cada política, movimientos firmados por trigger (`usuario_id` + nombre real), contraseña base con cambio obligatorio a los 15 min, sesión de 24 h, Edge Function `usuarios` (crear, restablecer, desactivar, reactivar, cambiar clave), login por usuario y gestión en Configuración. 36 tests pgTAP + 30 escenarios de la función + prueba en el navegador (S-02, S-03, S-08).
+- [ ] **2.5b** Llevarlo a producción, en este orden:
+  1. Fabia carga el secret de Edge Functions `CLAVE_BASE` (la URL de Netlify ya está en la función).
+  2. Supabase → Authentication: signups apagados, mínimo 10 caracteres, letras y números.
+  3. Publicar la función: `npx supabase functions deploy usuarios --no-verify-jwt` (pide PAT con permiso de Functions, **sin** API Keys) o desde el panel.
+  4. PR `dev` → `main`: el CI aplica `0002`. **Desde ese momento la app vieja deja de leer datos**: el merge y el deploy de Netlify tienen que ir juntos.
+  5. Alta inicial de `ADMINLAB` (primer «Crear cuenta») y después CLARAN y los 6 analistas desde Configuración.
+- [ ] **2.5c** La fila `manager_password` de `config` queda oculta pero sigue guardada. Proponer anularla (vaciar su valor), con OK de Fabia.
 - [ ] **2.6** Quitar «Nube Dual» (URL y clave de Supabase editables desde la app) y fijar `cloud_url` (S-04).
 - [ ] **2.7** Tailwind compilado, sin `importmap`, `netlify.toml` con CSP y headers (S-06).
 - [ ] **2.8** Escapar `.` y `*` en la búsqueda del Historial (S-11).
@@ -77,4 +83,4 @@ Backlog ordenado según **D3**. Cada punto cita su origen (`S-nn` = `seguridad/R
 - [ ] **4.1** Sacar `migrated_prompt_history/` del repo (E-03, necesita OK).
 - [ ] **4.2** Pasar el código a `src/` y partir `App.tsx` (≈ 900 líneas): estado, sincronización y pantallas.
 - [ ] **4.3** `package.json`: nombre `pl125-control-reactivos` y versión `0.1.0` (bumps menores, regla global §4).
-- [ ] **4.4** Netlify: confirmar la URL del sitio y anotarla en LEEME §2.
+- [x] **4.4** (12/12) URL de Netlify: `https://pl125-control-reactivos.netlify.app`, anotada en LEEME §2 y en el CORS de la función `usuarios`.

@@ -31,7 +31,7 @@ App web para llevar el stock y los movimientos de reactivos del laboratorio de C
 ## 2. Estado al 29/11
 
 - **Producción:**
-  - app publicada en Netlify desde `main` (URL a confirmar, MEJORAS 4.4);
+  - app publicada en Netlify desde `main`: `https://pl125-control-reactivos.netlify.app`;
   - base Supabase `diohrpjhwnbwjomntpjk` (Free).
 - **Repo:** `WinstronGer2195/lab-reactivos-app`. `main` sigue en `ab26777` (21/07), que es lo publicado. `dev` lleva adelante todo lo del 29/11 (documentación, base local, migración 0001, CI), subido a GitHub. Todavía no hay PR a `main`.
 - **Seguridad:** la revisión del 29/11 encontró que la app **no tiene Auth** y que la base está abierta a la clave pública (S-03, confirmada en producción). La tabla `config` guarda la clave del gerente y la de Gemini. Detalle: `seguridad/REVISION-2026-11-29.md`.
