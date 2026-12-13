@@ -90,12 +90,15 @@ jobs:
           fi
           echo "Sin drift: el esquema local coincide con las migraciones."
 
-      - name: Tests pgTAP (cuando existan)
+      # `find` y no `ls **/*.sql`: sin globstar, bash no entra en subcarpetas y
+      # el paso creía que no había tests (detectado el 12/12 con tests/database/).
+      - name: Tests pgTAP
         run: |
-          if ls supabase/tests/*.sql supabase/tests/**/*.sql >/dev/null 2>&1; then
+          if find supabase/tests -name '*.sql' 2>/dev/null | grep -q .; then
             supabase test db
           else
-            echo "Todavía no hay tests pgTAP (llegan con los arreglos de RLS, MEJORAS §2)."
+            echo "::error::No se encontró ningún test pgTAP en supabase/tests/."
+            exit 1
           fi
 
       - name: Bajar el stack
